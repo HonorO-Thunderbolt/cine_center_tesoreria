@@ -195,3 +195,21 @@ FROM (
       )
 ) sub
 ORDER BY fecha_operacion ASC, clasificacion_tesoreria ASC, id_operacion ASC;
+
+--Saber planilla 10
+select 
+	concat_ws(' ',e.primer_nombre,e.segundo_nombre,e.apellido_paterno,e.apellido_materno) as nombre_completo,
+	ps.mes,
+	ps.anio,
+	ps.fecha_generacion,
+	dn.salario_base_mes,
+	dn.bonos,
+	dn.otros_descuentos,
+	(dn.salario_base_mes + dn.bonos - dn.otros_descuentos) as liquido_pagable,
+	ps.estado,
+from tesoreria.planilla_sueldos ps
+inner join tesoreria.detalle_nomina dn
+on ps.id_planilla = dn.id_planilla
+inner join tesoreria.empleado e
+on e.id_empleado = dn.id_empleado
+where ps.id_planilla = 10;

@@ -103,3 +103,66 @@ ORDER BY
     p.id_planilla DESC;
 -- Verificación de la vista
 SELECT * FROM tesoreria.v_resumen_planilla_tesoreria;
+
+---
+CREATE OR REPLACE VIEW tesoreria.empleados_sin_pagar AS
+SELECT
+    ps.id_planilla,
+    ps.anio,
+    ps.mes,
+    ps.estado AS estado_planilla,
+    e.id_empleado,
+    e.ci,
+    e.primer_nombre || ' ' || e.apellido_paterno AS empleado,
+    dn.salario_base_mes,
+    dn.bonos,
+    dn.otros_descuentos,
+    (
+        COALESCE(dn.salario_base_mes, 0)
+        + COALESCE(dn.bonos, 0)
+        - COALESCE(dn.otros_descuentos, 0)
+    ) AS neto_a_pagar
+FROM tesoreria.detalle_nomina dn
+JOIN tesoreria.planilla_sueldos ps
+    ON dn.id_planilla = ps.id_planilla
+JOIN tesoreria.empleado e
+    ON dn.id_empleado = e.id_empleado
+WHERE UPPER(ps.estado) <> 'PAGADA'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM tesoreria.movimiento_tesoreria mt
+      WHERE mt.tipo_movimiento = 'PAGO_NOMINA'
+        AND UPPER(mt.estado) = 'EJECUTADO'
+        AND (
+            mt.glosa ILIKE '%' || e.ci || '%'
+            OR mt.glosa ILIKE '%' || (e.primer_nombre || ' ' || e.apellido_paterno) || '%'
+        )
+        AND EXTRACT(MONTH FROM mt.fecha_movimiento) = ps.mes
+        AND EXTRACT(YEAR FROM mt.fecha_movimiento) = ps.anio
+  )
+ORDER BY
+    ps.anio DESC,
+    ps.mes DESC,
+    empleado ASC;
+---
+CREATE OR REPLACE VIEW tesoreria.proveedores_sin_pagar AS
+SELECT
+    p.id_proveedor,
+    p.nit,
+    p.razon_social AS proveedor,
+    'SIN_PAGAR' AS estado_pago,
+    0.00::NUMERIC(12,2) AS monto_pendiente
+FROM tesoreria.proveedor p
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM tesoreria.movimiento_tesoreria mt
+    WHERE mt.tipo_movimiento = 'PAGO_PROVEEDOR'
+      AND UPPER(mt.estado) = 'EJECUTADO'
+      AND (
+          (p.nit IS NOT NULL AND mt.glosa ILIKE '%' || p.nit || '%')
+          OR mt.glosa ILIKE '%' || p.razon_social || '%'
+      )
+      AND EXTRACT(MONTH FROM mt.fecha_movimiento) = EXTRACT(MONTH FROM CURRENT_DATE)
+      AND EXTRACT(YEAR FROM mt.fecha_movimiento) = EXTRACT(YEAR FROM CURRENT_DATE)
+)
+ORDER BY proveedor ASC;
